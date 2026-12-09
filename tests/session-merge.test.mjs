@@ -146,6 +146,25 @@ test('rewritten seeds, different headers and malformed rows are not normalized',
     ).ok,
     false,
   );
+  const short = encode([header, { type: 'session/end-seed', seq: 0, time: 9 }]);
+  const long = encode([
+    header,
+    { type: 'session/end-seed', seq: 0, time: 1 },
+    { type: 'user/message', seq: 1, time: 3 },
+  ]);
+  assert.deepEqual(mergeSessionLog(short, long).value, long);
+  assert.deepEqual(mergeSessionLog(long, short).value, long);
+  const otherTail = encode([
+    header,
+    { type: 'session/end-seed', seq: 0, time: 1 },
+    { type: 'user/message', seq: 1, time: 4, data: { text: 'other' } },
+  ]);
+  const localTail = encode([
+    header,
+    { type: 'session/end-seed', seq: 0, time: 9 },
+    { type: 'user/message', seq: 1, time: 3 },
+  ]);
+  assert.equal(mergeSessionLog(localTail, otherTail).reason, 'divergent-session-history');
   assert.equal(mergeSessionLog(encode([header]), encode([{ ...header, version: 5 }])).reason, 'header-mismatch');
   assert.equal(mergeSessionLog(encode([header]), Buffer.concat([encode([header]), Buffer.from('{broken')])).ok, false);
 });
