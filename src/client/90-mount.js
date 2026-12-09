@@ -35,6 +35,11 @@ function apply(ctx) {
       const restore = installSendProtection(guarded.conversation);
       guarded.effect(() => restore);
     });
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => installSidebarDeviceGrouping(ctx));
+  } else {
+    installSidebarDeviceGrouping(ctx);
+  }
   ctx.slots.inject('shell.overlay', () =>
     ctx.slots.register(
       { name: 'shell.overlay', id: 'dsh-sync-sidebar-preference', order: 90 },

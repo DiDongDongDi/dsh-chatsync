@@ -28,6 +28,14 @@ const API = {
       return r.json();
     }),
   status: () => fetch('/dsh-sync/api/status').then(r => r.json()),
+  sessionOrigins: () =>
+    fetch('/dsh-sync/api/session-origins', { signal: AbortSignal.timeout(10000) }).then(r => r.json()),
+  saveDeviceName: (deviceName, deviceId) =>
+    fetch('/dsh-sync/api/device-name', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(deviceId ? { deviceId, deviceName } : { deviceName }),
+    }).then(r => r.json()),
   grouping: () => fetch('/dsh-sync/api/grouping', { signal: AbortSignal.timeout(10000) }).then(r => r.json()),
   preview: () => fetch('/dsh-sync/api/preview').then(r => r.json()),
   recovery: () => fetch('/dsh-sync/api/recovery').then(r => r.json()),

@@ -89,6 +89,7 @@ function useSync() {
         setStatus(notice.current ? { ...d, lastOk: true } : d);
         setStatusError('');
         setReview(d.lastDetail?.needsReview && !d.lastDetail.privacy ? d.lastDetail.review : null);
+        void sessionOriginsStore.refresh();
       })
       .catch(err => setStatusError('无法读取同步状态：' + (err.message || String(err))));
   }, []);

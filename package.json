@@ -1,6 +1,6 @@
 {
   "name": "@dpskk2/dsh-chatsync",
-  "version": "0.21.8",
+  "version": "0.21.9",
   "chatsyncBuild": "2026-11-16-release-0.21.4",
   "description": "换台电脑，接着聊。同步会话、附件、设置和项目文件。",
   "keywords": [

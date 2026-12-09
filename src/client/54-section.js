@@ -495,6 +495,7 @@ function Section(props) {
               onSaved: refresh,
               onManage: () => openManagement('connection'),
             }),
+            e(DeviceNameSettings, null),
           ),
         )
       : null,
