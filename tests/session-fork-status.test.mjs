@@ -32,6 +32,13 @@ test('pending forks use saved history, suppress duplicates and survive store res
   store.save({ ...main, path: 'settings.yaml' }, pair);
   store.save({ ...deferred, status: 'applied' }, pair);
   store.save({ ...main, status: 'pending' }, pair);
+  const endSeedOnly = store.save(deferred, {
+    local: jsonl([header, base, { type: 'session/end-seed', seq: 1, time: 100, data: {} }]),
+    remote: jsonl([header, base, { type: 'session/end-seed', seq: 1, time: 200, data: {} }]),
+  });
+  assert.equal(endSeedOnly.sessionFork, false);
+  // Even legacy records saved with sessionFork: true are re-verified against the saved payloads.
+  store.finish(endSeedOnly.id, { sessionFork: true });
   assert.deepEqual(store.pendingSessionForks(), []);
 
   const old = store.save(main, pair);

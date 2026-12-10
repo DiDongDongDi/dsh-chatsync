@@ -147,13 +147,31 @@ test('rewritten seeds, different headers and malformed rows are not normalized',
     false,
   );
   const short = encode([header, { type: 'session/end-seed', seq: 0, time: 9 }]);
+  const shortOlder = encode([header, { type: 'session/end-seed', seq: 0, time: 1 }]);
+  assert.deepEqual(mergeSessionLog(short, shortOlder).value, short);
+  assert.deepEqual(mergeSessionLog(shortOlder, short).value, short);
   const long = encode([
     header,
     { type: 'session/end-seed', seq: 0, time: 1 },
     { type: 'user/message', seq: 1, time: 3 },
   ]);
+  const longSameTail = encode([
+    header,
+    { type: 'session/end-seed', seq: 0, time: 9 },
+    { type: 'user/message', seq: 1, time: 3 },
+  ]);
+  const longerSameTail = encode([
+    header,
+    { type: 'session/end-seed', seq: 0, time: 9 },
+    { type: 'user/message', seq: 1, time: 3 },
+    { type: 'assistant/message', seq: 2, time: 5 },
+  ]);
   assert.deepEqual(mergeSessionLog(short, long).value, long);
   assert.deepEqual(mergeSessionLog(long, short).value, long);
+  assert.deepEqual(mergeSessionLog(long, longSameTail).value, longSameTail);
+  assert.deepEqual(mergeSessionLog(longSameTail, long).value, longSameTail);
+  assert.deepEqual(mergeSessionLog(long, longerSameTail).value, longerSameTail);
+  assert.deepEqual(mergeSessionLog(longerSameTail, long).value, longerSameTail);
   const otherTail = encode([
     header,
     { type: 'session/end-seed', seq: 0, time: 1 },
