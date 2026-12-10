@@ -11,6 +11,7 @@ import {
   recordIncomingSessionOrigins,
   saveDeviceAlias,
   saveLocalDeviceName,
+  writeOriginsFile,
 } from '../lib/session-origins.js';
 import {
   refreshHostProjectionCache,
@@ -95,6 +96,34 @@ test('mergeSessionOrigins merges devices by latest updatedAt and sessions by ear
   assert.equal(parsed.devices.devB.name, 'Mac-B');
   assert.equal(parsed.sessions[sid1].deviceId, 'devB');
   assert.equal(parsed.sessions[sid2].deviceId, 'devB');
+});
+
+test('recordIncomingSessionOrigins keeps an existing device attribution', () => {
+  const home = makeTempHome();
+  try {
+    const sid = 'session-33333333-3333-4333-8333-333333333333';
+    const actor = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const peer = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    writeOriginsFile(home, {
+      version: 1,
+      devices: {
+        [actor]: { name: 'Home-Mac', updatedAt: 1 },
+        [peer]: { name: 'Work-MBP', updatedAt: 1 },
+      },
+      sessions: { [sid]: { deviceId: actor, recordedAt: 1 } },
+    });
+    const engine = {
+      home,
+      actorId: () => actor,
+      readHandoff: () => ({ peers: [{ deviceId: peer, deviceName: 'Work-MBP', appliedAt: 100 }] }),
+    };
+    recordIncomingSessionOrigins(engine, new Set([sid]), null);
+    const view = getSessionOriginsView(engine);
+    assert.equal(view.sessions[sid].isLocal, true);
+    assert.equal(view.sessions[sid].deviceId, actor);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('recordIncomingSessionOrigins attributes downloaded sessions to peer when remote lacks origins file', () => {
