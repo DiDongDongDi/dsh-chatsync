@@ -35,6 +35,11 @@ function apply(ctx) {
       const restore = installSendProtection(guarded.conversation);
       guarded.effect(() => restore);
     });
+  if (typeof ctx.inject === 'function')
+    ctx.inject(['sessions'], guarded => {
+      const restore = installLocalSessionCreateGuard(guarded.sessions, ctx.get?.('workspaces'));
+      guarded.effect(() => restore);
+    });
   if (typeof ctx.effect === 'function') {
     ctx.effect(() => installSidebarDeviceGrouping(ctx));
   } else {

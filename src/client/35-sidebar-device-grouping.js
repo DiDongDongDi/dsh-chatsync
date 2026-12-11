@@ -240,6 +240,73 @@ function installSidebarDeviceGrouping(ctx) {
   };
 }
 
+function findLocalReusableBlank(sessions, workspaces, request, origins) {
+  const snap = sessions?.list?.getSnapshot?.();
+  if (!snap || !Array.isArray(snap.ids) || !snap.byId) return undefined;
+  const wsSnap = workspaces?.list?.getSnapshot?.();
+  const archived = new Set(Array.isArray(wsSnap?.archivedSessionIds) ? wsSnap.archivedSessionIds : []);
+  const targetWs = Array.isArray(wsSnap?.items)
+    ? wsSnap.items.find(item => item && item.workspaceId === request.workspaceId)
+    : undefined;
+  const wsSessionIds = targetWs && Array.isArray(targetWs.sessionIds) ? new Set(targetWs.sessionIds) : null;
+  const targetCwd = targetWs?.path || snap.byId[request.sessionId]?.cwd;
+  const sessionOrigins = origins?.sessions || {};
+
+  return snap.ids.find(id => {
+    if (id === request.sessionId || archived.has(id)) return false;
+    if (wsSessionIds && !wsSessionIds.has(id)) return false;
+    const origin = sessionOrigins[id];
+    if (origin && origin.isLocal === false) return false;
+    const summary = snap.byId[id];
+    if (!summary || !summary.blank) return false;
+    if (targetCwd && summary.cwd !== targetCwd) return false;
+    const listed = summary.projectionValues?.agentPreset;
+    if (request.agentPreset !== undefined && typeof listed === 'string' && listed !== request.agentPreset) return false;
+    return true;
+  });
+}
+
+function installLocalSessionCreateGuard(sessions, workspaces) {
+  if (!sessions || typeof sessions.create !== 'function') return () => {};
+  const originalCreate = sessions.create;
+  if (originalCreate.__chatsyncLocalCreateGuard) return () => {};
+
+  const wrappedCreate = async function guardedCreate(request) {
+    if (!request || typeof request !== 'object' || typeof request.sessionId !== 'string') {
+      return originalCreate.call(this, request);
+    }
+    const origins = sessionOriginsStore.getSnapshot() || (await sessionOriginsStore.refresh());
+    const info = origins?.sessions?.[request.sessionId];
+    if (!info || info.isLocal !== false) {
+      return originalCreate.call(this, request);
+    }
+    const localBlankId = findLocalReusableBlank(sessions, workspaces, request, origins);
+    const nextRequest = { ...request };
+    if (localBlankId !== undefined) {
+      nextRequest.sessionId = localBlankId;
+    } else {
+      delete nextRequest.sessionId;
+    }
+    return originalCreate.call(this, nextRequest);
+  };
+  wrappedCreate.__chatsyncLocalCreateGuard = true;
+  wrappedCreate.__chatsyncOriginal = originalCreate;
+
+  try {
+    sessions.create = wrappedCreate;
+  } catch {
+    return () => {};
+  }
+
+  return () => {
+    try {
+      if (sessions.create === wrappedCreate) sessions.create = originalCreate;
+    } catch {
+      /* ignore */
+    }
+  };
+}
+
 function DeviceNameSettings() {
   const origins = useSessionOrigins();
   const [draft, setDraft] = useState('');
