@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createSendGuard, protectPrompt } from '../lib/send-guard.js';
+import { captureStartupTree, proveStartupSession, scopeMirrorPath } from '../lib/scope.js';
 import { SyncEngine } from '../lib/sync.js';
 import { attachFixturePersistence } from './helpers/session-persistence.mjs';
 import { removeFixture } from './helpers/fixture-cleanup.mjs';
@@ -55,6 +56,41 @@ test('only pre-existing unchecked sessions are blocked, with host admission chec
   assert.equal(guard.check(oldId).allowed, true);
   restore();
   assert.equal(controller.prompt, original);
+});
+
+test('an unchanged session is sendable from the fetched tip before the full branch fetch finishes', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chatsync-send-proof-'));
+  t.after(() => removeFixture(root));
+  const remote = path.join(root, 'remote.git');
+  execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+  const home = path.join(root, 'a');
+  fs.mkdirSync(home);
+  const engine = attachFixturePersistence(
+    new SyncEngine(home, { remote, autoRepo: false, workspaceSync: false, enabled: true, autoPullOnStart: true }),
+  );
+  engine.verifyPrivateRemote = async () => ({ ok: true });
+  fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
+  fs.writeFileSync(path.join(home, file), encode(2));
+  assert.equal((await engine.syncOnce('seed', { forceCommit: true })).error, undefined);
+  engine.sendGuard = createSendGuard(engine);
+  assert.equal(engine.sendGuard.check(oldId).allowed, false);
+  const mirror = scopeMirrorPath(home, engine.loadConfig());
+  const tip = execFileSync('git', ['-C', mirror, 'rev-parse', 'refs/remotes/origin/main'], { encoding: 'utf8' }).trim();
+  await captureStartupTree(engine, mirror, tip);
+  await proveStartupSession(engine, oldId);
+  assert.equal(engine.sendGuard.check(oldId).allowed, true);
+  const tree = engine._startupTree;
+  engine._startupTree = null;
+  await new Promise(resolve => setImmediate(resolve));
+  const target = path.join(home, file);
+  const unchanged = fs.readFileSync(target);
+  fs.writeFileSync(target, Buffer.concat([unchanged, Buffer.from('x')]));
+  engine._startupTree = tree;
+  engine.sendGuard.require([oldId]);
+  await proveStartupSession(engine, oldId);
+  assert.equal(engine.sendGuard.check(oldId).allowed, false);
+  fs.writeFileSync(target, unchanged);
+  engine._startupTree = null;
 });
 
 test(

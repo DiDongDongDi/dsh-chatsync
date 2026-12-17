@@ -906,6 +906,85 @@ test('composer preflight rejects queue, steer and attachment sends before transp
   restore();
 });
 
+test('a send during startup sync waits, then sends itself only when the session bytes are unchanged', async () => {
+  let allowed = false,
+    fingerprint = 'same',
+    phase = 'running',
+    calls = 0;
+  const timers = [];
+  const h = harness(
+    url =>
+      response(
+        String(url).includes('send-check')
+          ? { ok: true, allowed, fingerprint, sessionId: 'old', message: '消息未发送' }
+          : {
+              ok: true,
+              startup: { phase },
+              progress: { running: phase === 'running', stage: 'fetch', label: '获取云端状态…', startedAt: Date.now() },
+            },
+      ),
+    'StartupSyncOverlay',
+    {
+      timers: false,
+      timeout: fn => {
+        timers.push(fn);
+        return timers.length;
+      },
+    },
+  );
+  h.render();
+  await h.effects();
+  const service = {
+    async sendSession() {
+      calls++;
+      return { kind: 'success' };
+    },
+  };
+  const restore = h.functions.installSendProtection(service);
+  const pending = service.sendSession({ sessionId: 'old' }, 'keep draft', ['file'], 'queue');
+  await tick();
+  await tick();
+  assert.match(h.render().props.title, /随后发送/);
+  assert.equal(calls, 0);
+  allowed = true;
+  timers.shift()();
+  await tick();
+  await tick();
+  assert.equal((await pending).kind, 'success');
+  assert.equal(calls, 1);
+  assert.equal(h.render().type.name, 'UpdateNotice');
+
+  allowed = false;
+  fingerprint = 'same';
+  const changed = service.sendSession({ sessionId: 'old' }, 'keep draft', [], 'queue');
+  await tick();
+  await tick();
+  fingerprint = 'updated';
+  allowed = true;
+  timers.shift()();
+  await tick();
+  await tick();
+  assert.equal((await changed).kind, 'error');
+  assert.equal(calls, 1);
+  assert.match(text(h.render()), /请先查看最新内容/);
+
+  allowed = false;
+  fingerprint = 'same';
+  phase = 'running';
+  const cancelled = service.sendSession({ sessionId: 'old' }, 'keep draft', [], 'queue');
+  await tick();
+  await tick();
+  all(h.render())
+    .find(node => node.type === 'button' && text(node) === '返回编辑')
+    .props.onClick();
+  timers.shift()();
+  await tick();
+  await tick();
+  assert.equal((await cancelled).kind, 'error');
+  assert.equal(calls, 1);
+  restore();
+});
+
 test('startup distinguishes actual transfer percentage and unknown progress', () => {
   const transfer = harness(() => response({}), 'TransferLine', { timers: false });
   const t = transfer.render({ t: { op: 'fetch', pct: 72, done: 72, total: 100, size: 1048576, speed: 524288 } });
