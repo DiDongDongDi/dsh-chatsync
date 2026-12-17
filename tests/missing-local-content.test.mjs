@@ -139,6 +139,44 @@ test(
       'a confirmed deletion reaches the shared copy',
     );
     assert.ok(files.every(file => !has(a, file)));
+
+    // Subsequent syncs must not keep prompting for files whose deletion already completed.
+    result = await sync(a);
+    assert.equal(result.needsReview, undefined, JSON.stringify(result));
+    assert.equal(result.error, undefined, JSON.stringify(result));
+  },
+);
+
+test(
+  'stale localHash:null entries left in scope-export.json do not re-trigger missing-file prompts',
+  { timeout: 120000 },
+  async t => {
+    const { make, put, sync } = devices(t);
+    const a = make('a', { reviewed: false });
+    a.overrides.syncInstructions = true;
+    put(a, 'skills/keep/SKILL.md', 'keep');
+    let result = await sync(a);
+    for (let round = 0; round < 5 && result.needsReview; round++)
+      result = await sync(a, { approval: result.review.id });
+    assert.equal(result.error, undefined, JSON.stringify(result));
+
+    const viewsDir = path.join(a.home, '.chatsync-local', 'main-views');
+    const [viewId] = fs.readdirSync(viewsDir);
+    const exportPath = path.join(viewsDir, viewId, 'scope-export.json');
+    const exported = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+    for (let i = 0; i < 12; i++) exported[`skills/old/ref-${i}.md`] = { localHash: null };
+    fs.writeFileSync(exportPath, JSON.stringify(exported, null, 2));
+
+    result = await sync(a);
+    assert.equal(result.needsReview, undefined, JSON.stringify(result));
+    assert.equal(result.error, undefined, JSON.stringify(result));
+
+    const cleaned = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+    assert.equal(
+      Object.keys(cleaned).some(key => key.startsWith('skills/old/')),
+      false,
+      'completed sync removes stale null deletion entries from scope-export.json',
+    );
   },
 );
 
