@@ -1,4 +1,5 @@
 # ChatSync
+# 黔驴技穷，暂无力维护，抱歉最新版本反而无法正常同步。
 
 ChatSync 是 [DeepSeek Harness(DSH)](https://github.com/deepseek-ai/deepseek-harness) 的多设备同步插件。把常用的会话、附件、项目分组和文件夹同步到另一台电脑，在原来的项目里接着工作。
 
